@@ -1,0 +1,13 @@
+USERS:
+admin@collegeva.edu | Role: Admin | Dept: IT | GO: False
+epsithanayak@gmail.com | Role: Staff | Dept: cse | GO: False
+sandhya@gmail.com | Role: Staff | Dept: ECE | GO: True
+teja@gmail.coom | Role: Student | Dept: cse | GO: False
+sravani@gmail.com | Role: Student | Dept: cse | GO: False
+mythili@gmail.com | Role: Student | Dept: cse | GO: False
+22kt1a0576@pscmr.ac.in | Role: Student | Dept: cse | GO: False
+COMPLAINTS:
+projector not working | Student: sravani@gmail.com | Student Dept: cse
+vcd | Student: sravani@gmail.com | Student Dept: cse
+Projector not working | Student: 22kt1a0576@pscmr.ac.in | Student Dept: cse
+vxc | Student: 22kt1a0576@pscmr.ac.in | Student Dept: cse
