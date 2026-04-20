@@ -4,6 +4,9 @@ import datetime
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from reportlab.lib.units import inch
+from reportlab.platypus import Paragraph
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_JUSTIFY
 
 from django.core.files.base import ContentFile
 
@@ -94,23 +97,37 @@ def generate_certificate_pdf(certificate_request):
     c.setFont("Times-Roman", 16)
     
     # Start Y coordinate for the body paragraphs
-    current_y = height - 380
+    current_y = height - 350
     line_spacing = 38
     
+    styles = getSampleStyleSheet()
+    justify_style = ParagraphStyle(
+        'Justified',
+        parent=styles['Normal'],
+        fontName='Times-Roman',
+        fontSize=16,
+        leading=32,
+        alignment=TA_JUSTIFY,
+    )
+    
     if cert_type == 'Bonafide':
-        c.drawString(90, current_y, f"This is to certify that Ms./Mr. {student_name},")
-        current_y -= line_spacing
+        para_text = (
+            f"&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"
+            f"This is to certify that Ms./Mr. <b>{student_name}</b>, bearing roll number "
+            f"<b>{roll_number}</b> is a bona-fide student of this institution studying "
+            f"<b>{year_str}</b> year B.Tech, in <b>{dept_acronym}</b> ({dept_full}) "
+            f"during the Academic year <b>{academic_year}</b>."
+        )
         
-        c.drawString(60, current_y, f"bearing roll number {roll_number} is a bona-fide student of this")
-        current_y -= line_spacing
+        p = Paragraph(para_text, justify_style)
+        avail_w = width - 120
+        w, h = p.wrapOn(c, avail_w, height)
         
-        c.drawString(60, current_y, f"institution studying {year_str} year B.Tech, in {dept_acronym} ({dept_full})")
-        current_y -= line_spacing
+        y_pos = current_y - h
+        p.drawOn(c, 60, y_pos)
         
-        c.drawString(60, current_y, f"during the Academic year {academic_year}.")
-        
-        # Add a paragraph break
-        current_y -= (line_spacing * 1.5)
+        # Add a paragraph break below the block
+        current_y = y_pos - (line_spacing * 1.5)
         
         c.drawString(90, current_y, "This certificate is issued on his/her request to submit for")
         current_y -= line_spacing

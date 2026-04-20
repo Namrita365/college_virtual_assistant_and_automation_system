@@ -82,7 +82,10 @@ const Certificates = () => {
         try {
             // pdfUrl is usually a relative path like /media/certificates/...
             // Construct the full backend URL
-            const fullUrl = pdfUrl.startsWith('http') ? pdfUrl : `http://localhost:8000${pdfUrl}`;
+            const backendBase = import.meta.env.VITE_API_URL 
+                ? import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '') 
+                : 'http://localhost:8000';
+            const fullUrl = pdfUrl.startsWith('http') ? pdfUrl : `${backendBase}${pdfUrl}`;
 
             // Fetch the PDF blob
             const response = await fetch(fullUrl);

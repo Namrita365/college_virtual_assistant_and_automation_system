@@ -28,7 +28,7 @@ class MyCertificatesView(generics.ListAPIView):
 
     def get_queryset(self):
         auto_reject_expired_certificates()
-        return CertificateRequest.objects.filter(student=self.request.user)
+        return CertificateRequest.objects.filter(student=self.request.user).order_by('-created_at')
 
 class AllCertificatesView(generics.ListAPIView):
     serializer_class = CertificateRequestSerializer
@@ -38,7 +38,7 @@ class AllCertificatesView(generics.ListAPIView):
         auto_reject_expired_certificates()
         user = self.request.user
         if user.role == 'Admin':
-            return CertificateRequest.objects.all()
+            return CertificateRequest.objects.all().order_by('-created_at')
         return CertificateRequest.objects.none()
 
 class CertificateActionView(generics.UpdateAPIView):
