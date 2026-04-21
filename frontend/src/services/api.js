@@ -1,6 +1,11 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:8000/api/`;
+let envUrl = import.meta.env.VITE_API_URL;
+if (envUrl) {
+    if (!envUrl.endsWith('/')) envUrl += '/';
+    if (!envUrl.endsWith('api/')) envUrl += 'api/';
+}
+const API_BASE_URL = envUrl || `http://${window.location.hostname}:8000/api/`;
 
 const api = axios.create({
     baseURL: API_BASE_URL,
