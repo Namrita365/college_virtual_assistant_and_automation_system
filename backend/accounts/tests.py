@@ -1,5 +1,9 @@
 from datetime import timedelta
+from io import StringIO
+from unittest.mock import patch
 
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -67,3 +71,25 @@ class AccountSecurityTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.student.refresh_from_db()
         self.assertTrue(self.student.check_password('New-pass-4821'))
+
+
+class SeedDemoTests(APITestCase):
+    def test_demo_accounts_work_and_seeding_twice_adds_nothing(self):
+        with patch.dict('os.environ', {'DEMO_PASSWORD': 'demo-Test-pass-1'}):
+            call_command('seed_demo', stdout=StringIO())
+            before = (User.objects.count(), Event.objects.count(), Complaint.objects.count())
+            call_command('seed_demo', stdout=StringIO())
+        self.assertEqual((User.objects.count(), Event.objects.count(), Complaint.objects.count()), before)
+        self.assertFalse(User.objects.filter(is_superuser=True).exists())
+        for login, role in (('DEMO001', 'Student'), ('demo.staff@example.com', 'Staff'), ('demo.admin@example.com', 'Admin')):
+            with self.subTest(role=role):
+                response = self.client.post('/api/auth/login/', {'email': login, 'password': 'demo-Test-pass-1'})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data['user']['role'], role)
+
+    def test_missing_or_short_password_is_refused(self):
+        for value in ('', 'short'):
+            with self.subTest(value=value), patch.dict('os.environ', {'DEMO_PASSWORD': value}):
+                with self.assertRaises(CommandError):
+                    call_command('seed_demo', stdout=StringIO())
+        self.assertEqual(User.objects.count(), 0)

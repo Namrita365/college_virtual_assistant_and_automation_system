@@ -3,24 +3,10 @@ import PyPDF2
 from django.conf import settings
 import openai
 import json
-import spacy
 
 # Initialize OpenAI
 # Note: For production, ensure OPENAI_API_KEY is in .env
 openai.api_key = os.environ.get('OPENAI_API_KEY', 'dummy-key')
-
-# Attempt to load spacy model gently, falling back if not installed
-try:
-    nlp = spacy.load("en_core_web_sm")
-except OSError:
-    import subprocess
-    import sys
-    # Try downloading it on the fly if missing, though typically done in setup
-    subprocess.call([sys.executable, "-m", "spacy", "download", "en_core_web_sm"])
-    try:
-        nlp = spacy.load("en_core_web_sm")
-    except:
-        nlp = None # Graceful degrade
 
 def extract_text_from_pdf(file_path):
     text = ""

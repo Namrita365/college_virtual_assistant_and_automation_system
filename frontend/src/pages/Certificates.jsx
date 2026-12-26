@@ -78,20 +78,9 @@ const Certificates = () => {
         }
     };
 
-    const handleDownload = async (pdfUrl, certType) => {
+    const handleDownload = async (certId, certType) => {
         try {
-            // pdfUrl is usually a relative path like /media/certificates/...
-            // Construct the full backend URL
-            const backendBase = import.meta.env.VITE_API_URL 
-                ? import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '') 
-                : 'http://localhost:8000';
-            const fullUrl = pdfUrl.startsWith('http') ? pdfUrl : `${backendBase}${pdfUrl}`;
-
-            // Fetch the PDF blob
-            const response = await fetch(fullUrl);
-            if (!response.ok) throw new Error('Fetch failed');
-
-            const blob = await response.blob();
+            const { data: blob } = await api.get(`certificates/${certId}/download/`, { responseType: 'blob' });
 
             // Create a blob URL and trigger the download
             const downloadUrl = window.URL.createObjectURL(blob);
@@ -228,9 +217,9 @@ const Certificates = () => {
                                                     <button onClick={() => handleAction(cert.id, 'reject')} className="text-red-600 hover:text-red-900 bg-red-50 px-3 py-1.5 rounded-lg transition-colors">Reject</button>
                                                 </div>
                                             )}
-                                            {cert.status === 'Approved' && cert.generated_pdf && (
+                                            {cert.status === 'Approved' && (
                                                 <button
-                                                    onClick={() => handleDownload(cert.generated_pdf, cert.type)}
+                                                    onClick={() => handleDownload(cert.id, cert.type)}
                                                     className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
                                                 >
                                                     <Download size={16} /> Download PDF

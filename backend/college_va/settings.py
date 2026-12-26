@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 import os
+from django.core.exceptions import ImproperlyConfigured
 import dj_database_url
 from dotenv import load_dotenv
 
@@ -28,7 +29,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-apx(v0=$b=fvjf8(5xz7f9&_kee3=(=%470z!8p5da&ri+tcah')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DEBUG', 'True').lower() == 'true'
+# Render sets RENDER on its servers, so debug mode is off there unless asked for.
+DEBUG = os.environ.get('DEBUG', 'False' if os.environ.get('RENDER') else 'True').lower() == 'true'
+
+# The fallback key above is public, so anyone could forge logins with it.
+if not DEBUG and not os.environ.get('SECRET_KEY'):
+    raise ImproperlyConfigured('Set the SECRET_KEY environment variable when DEBUG is off.')
 
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '*').split(',')
 

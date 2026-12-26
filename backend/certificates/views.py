@@ -1,3 +1,4 @@
+from django.http import FileResponse
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -40,6 +41,20 @@ class AllCertificatesView(generics.ListAPIView):
         if user.role == 'Admin':
             return CertificateRequest.objects.all().order_by('-created_at')
         return CertificateRequest.objects.none()
+
+class CertificateDownloadView(generics.GenericAPIView):
+    """Build the PDF on request, so downloads need a login and no stored file."""
+    permission_classes = (IsAuthenticated,)
+
+    def get_queryset(self):
+        approved = CertificateRequest.objects.filter(status='Approved')
+        if self.request.user.role == 'Admin':
+            return approved
+        return approved.filter(student=self.request.user)
+
+    def get(self, request, *args, **kwargs):
+        pdf = generate_certificate_pdf(self.get_object())
+        return FileResponse(pdf, as_attachment=True, filename=pdf.name, content_type='application/pdf')
 
 class CertificateActionView(generics.UpdateAPIView):
     queryset = CertificateRequest.objects.all()
