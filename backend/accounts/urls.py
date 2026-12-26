@@ -7,6 +7,7 @@ from .views import (
     UserProfileView,
     UserManagementView,
     UserDetailManagementView,
+    AdminResetPasswordView,
     AdminDashboardStatsView,
     UserDashboardStatsView,
     ChangePasswordView
@@ -20,6 +21,7 @@ urlpatterns = [
     path('profile/', UserProfileView.as_view(), name='user_profile'),
     path('admin/users/', UserManagementView.as_view(), name='admin_user_manage'),
     path('admin/users/<int:pk>/', UserDetailManagementView.as_view(), name='admin_user_detail'),
+    path('admin/users/<int:pk>/reset-password/', AdminResetPasswordView.as_view(), name='admin_reset_password'),
     path('admin/stats/', AdminDashboardStatsView.as_view(), name='admin_stats'),
     path('dashboard/stats/', UserDashboardStatsView.as_view(), name='user_dashboard_stats'),
     path('change-password/', ChangePasswordView.as_view(), name='change_password'),

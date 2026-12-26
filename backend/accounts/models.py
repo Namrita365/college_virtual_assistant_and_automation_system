@@ -8,7 +8,6 @@ class UserManager(BaseUserManager):
         email = self.normalize_email(email)
         user = self.model(email=email, **extra_fields)
         user.set_password(password)
-        user.raw_password = password  # Storing raw password for admin visibility request
         user.save(using=self._db)
         return user
 
@@ -37,7 +36,6 @@ class User(AbstractUser):
     roll_number = models.CharField(max_length=50, null=True, blank=True, unique=True)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='Student')
     department = models.CharField(max_length=100)
-    raw_password = models.CharField(max_length=128, null=True, blank=True) # Explicitly requested by user for Admin visibility
     year = models.IntegerField(null=True, blank=True) # Nullable for staff
     is_grievance_officer = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)

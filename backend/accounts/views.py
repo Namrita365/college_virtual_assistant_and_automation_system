@@ -2,7 +2,7 @@ from django.utils import timezone
 from rest_framework import generics, status, views
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
-from .serializers import RegisterStudentSerializer, RegisterStaffSerializer, UserSerializer, CustomTokenObtainPairSerializer, ChangePasswordSerializer, ChangePasswordSerializer
+from .serializers import RegisterStudentSerializer, RegisterStaffSerializer, UserSerializer, CustomTokenObtainPairSerializer, ChangePasswordSerializer, AdminResetPasswordSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .permissions import IsAdminUser
 from .models import User
@@ -17,7 +17,7 @@ class RegisterStudentView(generics.CreateAPIView):
 
 class RegisterStaffView(generics.CreateAPIView):
     serializer_class = RegisterStaffSerializer
-    permission_classes = (AllowAny,)
+    permission_classes = (IsAuthenticated, IsAdminUser)
 
 class CustomTokenObtainPairView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
@@ -66,6 +66,20 @@ class UserDetailManagementView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = UserSerializer
     permission_classes = (IsAuthenticated, IsAdminUser)
     queryset = User.objects.all()
+
+class AdminResetPasswordView(generics.GenericAPIView):
+    """Admin endpoint to set a new password for a user who forgot theirs."""
+    serializer_class = AdminResetPasswordSerializer
+    permission_classes = (IsAuthenticated, IsAdminUser)
+    queryset = User.objects.all()
+
+    def post(self, request, *args, **kwargs):
+        user = self.get_object()
+        serializer = AdminResetPasswordSerializer(data=request.data, context={'user': user})
+        serializer.is_valid(raise_exception=True)
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        return Response({"detail": "Password reset successfully"})
 
 class AdminDashboardStatsView(views.APIView):
     """Returns application-wide stats for the Admin Dashboard."""
@@ -129,7 +143,6 @@ class ChangePasswordView(generics.UpdateAPIView):
                 return Response({"old_password": ["Wrong password."]}, status=status.HTTP_400_BAD_REQUEST)
             # set_password also hashes the password that the user will get
             self.object.set_password(serializer.validated_data.get("new_password"))
-            self.object.raw_password = serializer.validated_data.get("new_password") # Keep admin visibility in sync
             self.object.save()
             return Response({"detail": "Password updated successfully"}, status=status.HTTP_200_OK)
 

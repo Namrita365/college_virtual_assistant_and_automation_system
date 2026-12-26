@@ -42,16 +42,6 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const registerStaff = async (data) => {
-        try {
-            await api.post('auth/register/staff/', data);
-            return await login(data.email, data.password);
-        } catch (error) {
-            console.error("Registration failed:", error);
-            throw error;
-        }
-    };
-
     const changePassword = async (oldPassword, newPassword) => {
         try {
             await api.put('auth/change-password/', {
@@ -74,7 +64,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, login, registerStudent, registerStaff, changePassword, logout, loading }}>
+        <AuthContext.Provider value={{ user, login, registerStudent, changePassword, logout, loading }}>
             {children}
         </AuthContext.Provider>
     );

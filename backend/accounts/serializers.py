@@ -1,13 +1,15 @@
 from rest_framework import serializers
 from .models import User
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'name', 'email', 'roll_number', 'role', 'department', 'raw_password', 'year', 'is_grievance_officer', 'created_at')
-        read_only_fields = ('id', 'created_at', 'role', 'raw_password') # Role is assigned explicitly
+        fields = ('id', 'name', 'email', 'roll_number', 'role', 'department', 'year', 'is_grievance_officer', 'created_at')
+        read_only_fields = ('id', 'created_at', 'role') # Role is assigned explicitly
 
 class RegisterStudentSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
@@ -78,6 +80,16 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             'is_grievance_officer': self.user.is_grievance_officer,
         }
         return data
+
+class AdminResetPasswordSerializer(serializers.Serializer):
+    new_password = serializers.CharField(write_only=True)
+
+    def validate_new_password(self, value):
+        try:
+            validate_password(value, self.context['user'])
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(e.messages)
+        return value
 
 class ChangePasswordSerializer(serializers.Serializer):
     old_password = serializers.CharField(required=True)

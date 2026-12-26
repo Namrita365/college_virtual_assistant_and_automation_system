@@ -21,3 +21,49 @@ class AdminDashboardStatsTests(APITestCase):
         stats = self.client.get('/api/auth/admin/stats/').data
         self.assertEqual(stats['upcoming_events'], 2)
         self.assertEqual(stats['active_complaints'], 2)
+
+
+class AccountSecurityTests(APITestCase):
+    def setUp(self):
+        self.admin = self.make_user('Admin')
+        self.staff = self.make_user('Staff')
+        self.student = self.make_user('Student')
+
+    def make_user(self, role):
+        return User.objects.create_user(
+            f'{role.lower()}@example.com', 'old-Test-pass-1', name=role, department='CSE', role=role)
+
+    def test_only_admin_can_register_staff(self):
+        data = {'name': 'New', 'email': 'new@example.com', 'password': 'Some-pass-123', 'department': 'CSE'}
+        for user, expected in ((None, 401), (self.student, 403), (self.staff, 403), (self.admin, 201)):
+            with self.subTest(user=user):
+                self.client.force_authenticate(user)
+                self.assertEqual(self.client.post('/api/auth/register/staff/', data).status_code, expected)
+        self.assertEqual(User.objects.get(email='new@example.com').role, 'Staff')
+
+    def test_passwords_are_hashed_and_never_returned(self):
+        self.assertFalse(hasattr(self.student, 'raw_password'))
+        self.assertNotIn('old-Test-pass-1', User.objects.values_list('password', flat=True))
+        self.client.force_authenticate(self.admin)
+        for url in ('/api/auth/admin/users/', '/api/auth/profile/'):
+            self.assertNotIn('password', self.client.get(url).content.decode())
+
+    def test_admin_can_reset_password(self):
+        url = f'/api/auth/admin/users/{self.student.id}/reset-password/'
+        for user, password, expected in (
+            (None, 'New-pass-4821', 401), (self.student, 'New-pass-4821', 403), (self.staff, 'New-pass-4821', 403),
+            (self.admin, '123', 400), (self.admin, 'New-pass-4821', 200),
+        ):
+            with self.subTest(user=user, password=password):
+                self.client.force_authenticate(user)
+                self.assertEqual(self.client.post(url, {'new_password': password}).status_code, expected)
+                self.student.refresh_from_db()
+                self.assertEqual(self.student.check_password('New-pass-4821'), expected == 200)
+
+    def test_user_can_still_change_own_password(self):
+        self.client.force_authenticate(self.student)
+        response = self.client.put('/api/auth/change-password/', {
+            'old_password': 'old-Test-pass-1', 'new_password': 'New-pass-4821'})
+        self.assertEqual(response.status_code, 200)
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.check_password('New-pass-4821'))

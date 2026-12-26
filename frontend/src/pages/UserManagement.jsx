@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../services/api';
-import { Users, UserPlus, Trash2, Mail, Briefcase, GraduationCap, X, Search, Shield, Filter, Eye, EyeOff, Edit2 } from 'lucide-react';
+import { Users, UserPlus, Trash2, Mail, Briefcase, GraduationCap, X, Search, Shield, Filter, Edit2 } from 'lucide-react';
 
 const UserManagement = () => {
     const location = useLocation();
@@ -10,7 +10,6 @@ const UserManagement = () => {
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [roleFilter, setRoleFilter] = useState(location.state?.filterRole || 'All');
-    const [visiblePasswords, setVisiblePasswords] = useState({});
     
     // Edit Modal State
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -83,7 +82,7 @@ const UserManagement = () => {
             department: user.department || '',
             year: user.year || '',
             roll_number: user.roll_number || '',
-            password: '', // Keep blank conceptually, unsupported in generic patch
+            password: '', // Blank keeps the current password
             is_grievance_officer: user.is_grievance_officer || false
         });
         setFormError('');
@@ -97,18 +96,22 @@ const UserManagement = () => {
 
         try {
             const payload = { ...formData, role };
-            delete payload.password; // Django serializer doesn't update password securely here
+            delete payload.password; // Passwords are reset through their own endpoint
             if (role !== 'Student') {
                 delete payload.year;
                 delete payload.roll_number;
             }
 
             await api.patch(`auth/admin/users/${editingUserId}/`, payload);
+            if (formData.password) {
+                await api.post(`auth/admin/users/${editingUserId}/reset-password/`, { new_password: formData.password });
+            }
             setIsEditModalOpen(false);
             setEditingUserId(null);
+            setFormData(prev => ({ ...prev, password: '' }));
             fetchUsers();
         } catch (err) {
-            setFormError(err.response?.data?.detail || 'Failed to update user.');
+            setFormError(err.response?.data?.detail || err.response?.data?.new_password?.join(' ') || 'Failed to update user.');
         } finally {
             setIsSubmitting(false);
         }
@@ -119,13 +122,6 @@ const UserManagement = () => {
         const matchesRole = roleFilter === 'All' || u.role === roleFilter;
         return matchesSearch && matchesRole;
     });
-
-    const togglePasswordVisibility = (userId) => {
-        setVisiblePasswords(prev => ({
-            ...prev,
-            [userId]: !prev[userId]
-        }));
-    };
 
     return (
         <div className="space-y-6">
@@ -177,16 +173,15 @@ const UserManagement = () => {
                                 <th className="px-6 py-4">User</th>
                                 <th className="px-6 py-4">Role / Roll No</th>
                                 <th className="px-6 py-4">Department</th>
-                                <th className="px-6 py-4">Password</th>
                                 <th className="px-6 py-4">Joined</th>
                                 <th className="px-6 py-4 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
                             {isLoading ? (
-                                <tr><td colSpan="6" className="px-6 py-8 text-center text-gray-400">Loading directory...</td></tr>
+                                <tr><td colSpan="5" className="px-6 py-8 text-center text-gray-400">Loading directory...</td></tr>
                             ) : filteredUsers.length === 0 ? (
-                                <tr><td colSpan="6" className="px-6 py-8 text-center text-gray-400">No users found.</td></tr>
+                                <tr><td colSpan="5" className="px-6 py-8 text-center text-gray-400">No users found.</td></tr>
                             ) : (
                                 filteredUsers.map(u => (
                                     <tr key={u.id} className="hover:bg-gray-50/50 transition-colors">
@@ -220,22 +215,6 @@ const UserManagement = () => {
                                             </div>
                                         </td>
                                         <td className="px-6 py-4">{u.department}</td>
-                                        <td className="px-6 py-4">
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded border border-gray-200 text-gray-700 min-w-[70px] inline-block text-center">
-                                                    {u.raw_password ? (visiblePasswords[u.id] ? u.raw_password : '••••••••') : 'N/A'}
-                                                </span>
-                                                {u.raw_password && (
-                                                    <button 
-                                                        onClick={() => togglePasswordVisibility(u.id)} 
-                                                        className="text-gray-400 hover:text-indigo-600 transition-colors"
-                                                        title={visiblePasswords[u.id] ? "Hide Password" : "Show Password"}
-                                                    >
-                                                        {visiblePasswords[u.id] ? <EyeOff size={16} /> : <Eye size={16} />}
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </td>
                                         <td className="px-6 py-4">{new Date(u.created_at).toLocaleDateString()}</td>
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex justify-end gap-2">
@@ -448,6 +427,15 @@ const UserManagement = () => {
                                         </label>
                                     </div>
                                 )}
+                                <div className="col-span-2">
+                                    <label htmlFor="edit-new-password" className="block text-xs font-bold text-gray-700 mb-1">New Password (Optional)</label>
+                                    <input
+                                        id="edit-new-password" type="password" autoComplete="new-password"
+                                        value={formData.password} onChange={e => setFormData({ ...formData, password: e.target.value })}
+                                        className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm bg-gray-50 focus:bg-white transition-colors"
+                                    />
+                                    <p className="text-xs text-gray-500 mt-1">Leave blank to keep the current password.</p>
+                                </div>
                             </div>
                             <button
                                 type="submit" disabled={isSubmitting}
