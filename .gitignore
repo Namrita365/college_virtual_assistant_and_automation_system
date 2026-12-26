@@ -21,3 +21,18 @@ Thumbs.db
 
 # Any locally generated scripts for export
 *.docx
+
+
+# Local-only files: college report and one-off scripts
+*.doc
+~WRL*.tmp
+/college_va_report.md
+/doc_content.txt
+/create_word_doc.py
+/fill_doc.py
+/generate_report.py
+/read_docx.py
+/test_pass.py
+/backend/test_pdf.py
+/backend/out.txt
+/backend/certificates/assets/signature.png

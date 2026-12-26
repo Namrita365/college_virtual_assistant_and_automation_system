@@ -1,90 +1,114 @@
 # College Virtual Assistant & Automation System
 
-A production-ready, highly decoupled full-stack web application designed to streamline and automate day-to-day college operations. Built for modularity, scalability, and an excellent user aesthetic.
+A full-stack web app that brings everyday college tasks into one place: certificate requests, complaints, event registration and placement preparation. It has separate access for students, staff and admins.
 
-## 🚀 Key Features
+**Live demo:** https://college-virtual-assistant-and-autom.vercel.app
 
-*   **Role-Based Security & Auth**: Full JWT implementation with access control tailored for `Student` and `Staff` roles.
-*   **Certificate Generation**: Automated, dynamic PDF certificate generation (`Bonafide`, `Study`, etc.) powered by **ReportLab**.
-*   **Complaints Dashboard**: Centralized hub to register issues, track real-time resolution status across campus departments.
-*   **Event Management**: Staff can curate and publish campus-wide events. Students can seamlessly explore and register for them.
-*   **AI Placement Assistant**: 
-    *   **Resume Parsing & Matching**: Leverages `spaCy` and TF-IDF similarity to score Student Resumes against Placement Drive requirements.
-    *   **AI Mock Interviews**: Uses OpenAI's language models to conduct dynamic, targeted technical interviews based on selected job roles.
+Choose **Student Login** and use roll number `DEMO001`. The password is available on request.
 
-## 💻 Tech Stack
+> The demo runs on free hosting, so the first load can take about a minute. Data added to the demo is temporary.
 
-**Backend System (`/backend`)**
-- Python 3.12+ 
-- Django & Django REST Framework (DRF)
-- SQLite Database (easily hot-swappable to PostgreSQL)
-- JWT Authentication (`djangorestframework-simplejwt`)
-- Automated NLP & Vectorization (`pdfplumber`, `scikit-learn`, `spaCy`)
-- Swagger API Docs (`drf-yasg`)
+## Features
 
-**Frontend Application (`/frontend`)**
-- React 18 & Vite Server
-- Modern Routing UI (`react-router-dom`)
-- Global State via React `Context API`
-- Tailwind CSS (Fluid & dynamic layouts with Glassmorphism)
-- Axios & Lucide React Iconography
+- **Accounts and roles:** JWT login for students, staff and admins. Students can sign up themselves; only an admin can create staff accounts.
+- **Certificates:** students request Bonafide or Study certificates, an admin approves or rejects them, and approved ones download as PDFs. Requests left pending for 7 days are rejected automatically.
+- **Complaints:** students raise complaints and follow their status. Admins and grievance officers update and resolve them.
+- **Events:** students register for campus events. Registration closes at the deadline, or when the event starts if no deadline is set.
+- **Placement drives:** students browse drives and apply until the deadline.
+- **Resume matching:** compares the skills in a resume with those in a job description, then shows a score with the matched and missing skills.
+- **Mock interviews:** five questions based on role, skills, mode and difficulty, with a score and feedback for each answer.
 
----
+## Tech stack
 
-## 🛠️ Installation & Setup (Local Development)
+| Part | Tools |
+|---|---|
+| Frontend | React 19, Vite 6, Tailwind CSS 4, React Router, Axios |
+| Backend | Python 3.12, Django 6, Django REST Framework, Simple JWT |
+| Database | SQLite by default, PostgreSQL through `DATABASE_URL` |
+| Documents | ReportLab (creating PDFs), PyPDF2 (reading resumes) |
+| Hosting | Vercel (frontend), Render (backend) |
 
-### 1. Backend Setup
+## How it works
+
+The React app calls a REST API and sends a JWT with each request. The backend checks the user's role and enforces rules such as registration deadlines, so they can't be bypassed from the browser.
+
+- **Match score:** the percentage of recognised skills in the job description that also appear in the resume. Skills and their aliases are listed in `backend/placement/skills.py`.
+- **Mock interviews:** use the OpenAI API when `OPENAI_API_KEY` is set. Without a key, as in the live demo, they use preset questions and basic scoring.
+
+```text
+backend/
+  accounts/       users, roles, login, admin tools, demo data
+  certificates/   requests, approval and PDF generation
+  complaints/     complaint tracking
+  events/         events and registration
+  placement/      drives, resume matching, mock interviews
+  college_va/     Django settings and URLs
+frontend/
+  src/pages/      one file per screen
+  src/services/   API client
+```
+
+## Run it locally
+
+You need Python 3.12+ and Node.js 20+.
+
+### Backend
 
 ```bash
 cd backend
-
-# Create and activate virtual environment
 python -m venv venv
-# Windows:
+
+# Windows
 .\venv\Scripts\activate
-# Mac/Linux:
+# macOS / Linux
 source venv/bin/activate
 
-# Install dependencies (All packages have been pre-installed in the environment)
-pip install django djangorestframework djangorestframework-simplejwt drf-yasg django-cors-headers reportlab openai spacy scikit-learn pdfplumber
-
-# Download English NLP model
-python -m spacy download en_core_web_sm
-
-# Add your OpenAI Key inside the backend folder
-# create a .env file with OPENAI_API_KEY=sk-....
-
-# Apply migrations
-python manage.py makemigrations accounts certificates complaints events placement
+pip install -r requirements.txt
 python manage.py migrate
-
-# Run the Django server
 python manage.py runserver
 ```
 
-### 2. Frontend Setup
+To add demo accounts and sample data, set `DEMO_PASSWORD` (at least 10 characters) in `backend/.env`, then run:
+
+```bash
+python manage.py seed_demo
+```
+
+This creates the student `DEMO001`, plus `demo.staff@example.com` and `demo.admin@example.com`.
+
+### Frontend
+
+In a second terminal:
 
 ```bash
 cd frontend
-
-# Install Node modules
 npm install
-
-# Run the Vite Dev Server
 npm run dev
 ```
 
-Navigate to [http://localhost:5173](http://localhost:5173/) to access the system.
+Open http://localhost:5173. API documentation is at http://localhost:8000/swagger/.
 
-*(Swagger Backend API documentation is always available at `http://localhost:8000/swagger/`)*
+### Environment variables
 
-## 🛡️ Architecture & Structure
+All are optional for local use. Backend variables can go in `backend/.env`.
 
-This application successfully adheres to a decoupled Clean Architecture pattern.
+| Variable | Used by | Purpose |
+|---|---|---|
+| `SECRET_KEY` | Backend | Required when `DEBUG` is off |
+| `DEBUG` | Backend | On locally, off on Render |
+| `ALLOWED_HOSTS` | Backend | Comma-separated host names |
+| `CORS_ALLOW_ALL_ORIGINS` | Backend | Set to `False` to restrict which sites can call the API |
+| `CORS_ALLOWED_ORIGINS` | Backend | Comma-separated list of allowed sites |
+| `DATABASE_URL` | Backend | Use PostgreSQL instead of SQLite |
+| `DEMO_PASSWORD` | Backend | Password for the demo accounts |
+| `OPENAI_API_KEY` | Backend | AI-generated interview questions and feedback |
+| `VITE_API_URL` | Frontend | Backend address |
 
-*   `college_va/`: Core Django configurations
-*   `accounts/`: Custom `User` Model, authentication API Views and JWT Serializers.
-*   `certificates/`: ReportLab logic and PDF persistence.
-*   `complaints/`: Staff operational views and ticketing APIs.
-*   `events/`: General Campus news and event participation tracks.
-*   `placement/`: Contains isolated ML utilities (Resume Spacy parsing, TF-IDF Vectorization logic, and OpenAI prompt structures).
+## Tests
+
+```bash
+cd backend
+python manage.py test accounts certificates complaints events placement
+```
+
+The tests cover role permissions, password handling, registration deadlines, certificate access and resume matching.
