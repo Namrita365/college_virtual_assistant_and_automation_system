@@ -5,6 +5,7 @@ import { AlertCircle, Plus, CheckCircle, Clock, RefreshCw, MessageSquare } from 
 
 const Complaints = () => {
     const { user } = useContext(AuthContext);
+    const canManage = user.role === 'Staff' || user.role === 'Admin';
     const [complaints, setComplaints] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
@@ -13,7 +14,7 @@ const Complaints = () => {
     const [formData, setFormData] = useState({ title: '', description: '', category: 'General' });
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    // Resolution State (Staff)
+    // Resolution State (Staff/Admin)
     const [resolvingId, setResolvingId] = useState(null);
     const [resolutionText, setResolutionText] = useState('');
 
@@ -24,7 +25,7 @@ const Complaints = () => {
     const fetchComplaints = async () => {
         setIsLoading(true);
         try {
-            const endpoint = user.role === 'Staff' ? 'complaints/all/' : 'complaints/my/';
+            const endpoint = canManage ? 'complaints/all/' : 'complaints/my/';
             const res = await api.get(endpoint);
             setComplaints(res.data);
         } catch (err) {
@@ -164,7 +165,7 @@ const Complaints = () => {
                                         {getStatusBadge(complaint.status)}
                                     </div>
                                     <p className="text-sm text-gray-500 mb-3">
-                                        {user.role === 'Staff' ? `Reported by ${complaint.student_name} on ` : 'Reported on '}
+                                        {canManage ? `Reported by ${complaint.student_name} on ` : 'Reported on '}
                                         {new Date(complaint.created_at).toLocaleDateString()}
                                     </p>
                                     <p className="text-gray-700 whitespace-pre-wrap bg-gray-50 p-4 rounded-xl text-sm border border-gray-100">
@@ -183,7 +184,7 @@ const Complaints = () => {
                                 </div>
                             )}
 
-                            {user.role === 'Staff' && complaint.status !== 'Resolved' && (
+                            {canManage && complaint.status !== 'Resolved' && (
                                 <div className="mt-6 pt-4 border-t border-gray-100">
                                     {resolvingId === complaint.id ? (
                                         <div className="space-y-3">

@@ -1,10 +1,22 @@
+from django.utils import timezone
 from rest_framework import serializers
 from .models import InterviewSession, InterviewQuestion, InterviewResponse, PlacementDrive, PlacementMaterial, Resume, Application
 
 class PlacementDriveSerializer(serializers.ModelSerializer):
+    registration_closed = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = PlacementDrive
         fields = '__all__'
+
+    def validate(self, attrs):
+        drive_date = attrs.get('drive_date', getattr(self.instance, 'drive_date', None))
+        deadline = attrs.get('registration_deadline', getattr(self.instance, 'registration_deadline', None))
+        if deadline and drive_date and timezone.localdate(deadline) > drive_date:
+            raise serializers.ValidationError(
+                {'registration_deadline': 'Registration deadline cannot be after the drive date.'}
+            )
+        return attrs
 
 class PlacementMaterialSerializer(serializers.ModelSerializer):
     class Meta:
@@ -46,10 +58,11 @@ class InterviewQuestionSerializer(serializers.ModelSerializer):
 
 class InterviewSessionSerializer(serializers.ModelSerializer):
     questions = InterviewQuestionSerializer(many=True, read_only=True)
+    total_questions = serializers.ReadOnlyField(source='TOTAL_QUESTIONS')
 
     class Meta:
         model = InterviewSession
-        fields = ('id', 'student', 'role_selected', 'total_score', 'overall_feedback', 'created_at', 'questions')
+        fields = ('id', 'student', 'role_selected', 'total_score', 'overall_feedback', 'created_at', 'total_questions', 'questions')
         read_only_fields = ('id', 'student', 'total_score', 'overall_feedback', 'created_at')
 
 class InterviewSubmitSerializer(serializers.Serializer):

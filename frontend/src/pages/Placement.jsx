@@ -3,6 +3,27 @@ import { AuthContext } from '../context/AuthContext';
 import api from '../services/api';
 import { Briefcase, FileUp, Mic, Award, FileText, ChevronRight, PlayCircle, RefreshCw, Star, ArrowRight, Upload, Plus, X, Video, Square, Bot, CheckCircle } from 'lucide-react';
 
+const skillsSummary = ({ matched_skills, missing_skills }) =>
+    `${matched_skills.length} of ${matched_skills.length + missing_skills.length} skills in the job description found in your resume`;
+
+const SkillLists = ({ result }) => (
+    <div className="space-y-4">
+        {[
+            { title: 'Matched Skills', skills: result.matched_skills, style: 'bg-green-50 text-green-700 border-green-100' },
+            { title: 'Missing Skills', skills: result.missing_skills, style: 'bg-red-50 text-red-700 border-red-100' },
+        ].filter(({ skills }) => skills.length > 0).map(({ title, skills, style }) => (
+            <div key={title}>
+                <p className="text-sm font-bold text-gray-700 mb-2">{title}</p>
+                <div className="flex flex-wrap gap-2">
+                    {skills.map((skill) => (
+                        <span key={skill} className={`text-xs font-bold px-2.5 py-1 rounded-md border ${style}`}>{skill}</span>
+                    ))}
+                </div>
+            </div>
+        ))}
+    </div>
+);
+
 const Placement = () => {
     const { user } = useContext(AuthContext);
 
@@ -37,6 +58,7 @@ const Placement = () => {
         difficulty_level: 'Moderate'
     });
     const [activeSession, setActiveSession] = useState(null);
+    const [isStartingInterview, setIsStartingInterview] = useState(false);
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
     const [answerText, setAnswerText] = useState('');
     const [interviewHistory, setInterviewHistory] = useState([]);
@@ -53,7 +75,7 @@ const Placement = () => {
 
     // Staff Drive Creation State
     const [isAddDriveOpen, setIsAddDriveOpen] = useState(false);
-    const [driveForm, setDriveForm] = useState({ company_name: '', role: '', package: '', eligibility: '', description: '', drive_date: '' });
+    const [driveForm, setDriveForm] = useState({ company_name: '', role: '', package: '', eligibility: '', description: '', drive_date: '', registration_deadline: '' });
     const [isCreatingDrive, setIsCreatingDrive] = useState(false);
 
     // Staff Materials Management
@@ -141,7 +163,7 @@ const Placement = () => {
         
         setIsApplying(true);
         try {
-            await api.post('placement/apply/', {
+            await api.post('placement/drives/apply/', {
                 drive: applyDrive.id,
                 ...applyForm
             });
@@ -150,11 +172,8 @@ const Placement = () => {
             setApplyForm({ phone_number: '', education: '', skills: '', projects: '' });
         } catch (err) {
             console.error(err);
-            if (err.response?.data?.non_field_errors) {
-                 alert("You have already applied to this drive!");
-            } else {
-                 alert("Failed to apply. Have you uploaded your resume?");
-            }
+            alert(err.response?.data?.detail || "Failed to apply. Please try again.");
+            fetchDrives(); // Registration may have closed while the page was open
         } finally {
             setIsApplying(false);
         }
@@ -164,13 +183,16 @@ const Placement = () => {
         e.preventDefault();
         setIsCreatingDrive(true);
         try {
-            await api.post('placement/drives/', driveForm);
+            await api.post('placement/drives/', {
+                ...driveForm,
+                registration_deadline: driveForm.registration_deadline ? new Date(driveForm.registration_deadline).toISOString() : null,
+            });
             setIsAddDriveOpen(false);
-            setDriveForm({ company_name: '', role: '', package: '', eligibility: '', description: '', drive_date: '' });
+            setDriveForm({ company_name: '', role: '', package: '', eligibility: '', description: '', drive_date: '', registration_deadline: '' });
             fetchDrives();
         } catch (err) {
             console.error(err);
-            alert("Failed to create placement drive");
+            alert(err.response?.data?.registration_deadline?.[0] || "Failed to create placement drive");
         } finally {
             setIsCreatingDrive(false);
         }
@@ -289,6 +311,8 @@ const Placement = () => {
     // --- AI Interviewer ---
     const startInterview = async (e) => {
         e.preventDefault();
+        if (isStartingInterview) return;
+        setIsStartingInterview(true);
         try {
             const res = await api.post('placement/interview/start/', configForm);
             setActiveSession(res.data);
@@ -297,6 +321,8 @@ const Placement = () => {
         } catch (err) {
             console.error(err);
             alert("Failed to start interview");
+        } finally {
+            setIsStartingInterview(false);
         }
     };
 
@@ -432,6 +458,12 @@ const Placement = () => {
                                         <div className="text-right">
                                             <p className="text-lg font-bold text-gray-900">{drive.package}</p>
                                             <p className="text-xs text-gray-500 uppercase tracking-wider mt-1">{new Date(drive.drive_date).toLocaleDateString()}</p>
+                                            {drive.registration_deadline && (
+                                                <p className="text-xs text-gray-500 mt-1">Register by: {new Date(drive.registration_deadline).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+                                            )}
+                                            {drive.registration_closed && user.role !== 'Student' && (
+                                                <p className="text-xs font-semibold text-gray-500 mt-1">Registration Closed</p>
+                                            )}
                                         </div>
                                     </div>
 
@@ -441,24 +473,22 @@ const Placement = () => {
                                         <div className="pt-4 border-t border-gray-100 mt-auto flex flex-col gap-3">
                                             {matchResults[drive.id] ? (
                                                 <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
-                                                    <div className="flex justify-between items-center mb-2">
-                                                        <span className="text-sm font-bold text-gray-700">Match Score</span>
-                                                        <span className={`text-sm font-bold ${matchResults[drive.id].match_percentage > 70 ? 'text-green-600' : 'text-amber-500'}`}>
-                                                            {matchResults[drive.id].match_percentage}%
-                                                        </span>
-                                                    </div>
-                                                    <div className="w-full bg-gray-200 rounded-full h-2 mb-4">
-                                                        <div className={`h-2 rounded-full ${matchResults[drive.id].match_percentage > 70 ? 'bg-green-500' : 'bg-amber-400'}`} style={{ width: `${matchResults[drive.id].match_percentage}%` }}></div>
-                                                    </div>
-                                                    {matchResults[drive.id].missing_skills?.length > 0 && (
-                                                        <div>
-                                                            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Recommended Skills to Learn:</p>
-                                                            <div className="flex flex-wrap gap-1.5">
-                                                                {matchResults[drive.id].missing_skills.map((skill, i) => (
-                                                                    <span key={i} className="px-2 py-1 bg-red-50 text-red-700 text-xs rounded-md border border-red-100">{skill}</span>
-                                                                ))}
+                                                    {matchResults[drive.id].match_percentage === null ? (
+                                                        <p className="text-sm text-gray-600">This drive doesn't list any skills we recognise, so there is no score.</p>
+                                                    ) : (
+                                                        <>
+                                                            <div className="flex justify-between items-center mb-2">
+                                                                <span className="text-sm font-bold text-gray-700">Skills Match</span>
+                                                                <span className={`text-sm font-bold ${matchResults[drive.id].match_percentage > 70 ? 'text-green-600' : 'text-amber-500'}`}>
+                                                                    {matchResults[drive.id].match_percentage}%
+                                                                </span>
                                                             </div>
-                                                        </div>
+                                                            <div className="w-full bg-gray-200 rounded-full h-2 mb-2">
+                                                                <div className={`h-2 rounded-full ${matchResults[drive.id].match_percentage > 70 ? 'bg-green-500' : 'bg-amber-400'}`} style={{ width: `${matchResults[drive.id].match_percentage}%` }}></div>
+                                                            </div>
+                                                            <p className="text-xs text-gray-500 mb-4">{skillsSummary(matchResults[drive.id])}</p>
+                                                            <SkillLists result={matchResults[drive.id]} />
+                                                        </>
                                                     )}
                                                 </div>
                                             ) : (
@@ -470,11 +500,12 @@ const Placement = () => {
                                                 </button>
                                             )}
 
-                                            <button 
+                                            <button
                                                 onClick={() => setApplyDrive(drive)}
-                                                className="w-full py-2.5 bg-gray-900 text-white font-medium text-sm rounded-xl hover:bg-gray-800 transition-colors shadow-sm"
+                                                disabled={drive.registration_closed}
+                                                className="w-full py-2.5 bg-gray-900 text-white font-medium text-sm rounded-xl hover:bg-gray-800 transition-colors shadow-sm disabled:bg-gray-100 disabled:text-gray-500 disabled:shadow-none disabled:cursor-not-allowed"
                                             >
-                                                Apply Now
+                                                {drive.registration_closed ? 'Registration Closed' : 'Apply Now'}
                                             </button>
                                         </div>
                                     )}
@@ -556,6 +587,11 @@ const Placement = () => {
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 mb-1">Drive Date</label>
                                         <input type="date" required value={driveForm.drive_date} onChange={e => setDriveForm({ ...driveForm, drive_date: e.target.value })} className="w-full border-gray-300 rounded-xl shadow-sm focus:ring-blue-500 focus:border-blue-500 py-2.5 px-3 border" />
+                                    </div>
+                                    <div className="col-span-full">
+                                        <label htmlFor="drive-registration-deadline" className="block text-sm font-medium text-gray-700 mb-1">Registration Deadline (Optional)</label>
+                                        <input id="drive-registration-deadline" type="datetime-local" value={driveForm.registration_deadline} onChange={e => setDriveForm({ ...driveForm, registration_deadline: e.target.value })} className="w-full border-gray-300 rounded-xl shadow-sm focus:ring-blue-500 focus:border-blue-500 py-2.5 px-3 border" />
+                                        <p className="text-xs text-gray-500 mt-1">If left blank, registration closes after the drive date.</p>
                                     </div>
                                     <div className="col-span-full">
                                         <label className="block text-sm font-medium text-gray-700 mb-1">Eligibility Criteria</label>
@@ -654,7 +690,7 @@ const Placement = () => {
                             </div>
                             <div>
                                 <h2 className="text-2xl font-bold text-gray-900">Step 2: Resume Evaluator</h2>
-                                <p className="text-gray-500 mt-1">Found a job on LinkedIn or Indeed? Paste the description here to see your AI Match Score!</p>
+                                <p className="text-gray-500 mt-1">Found a job on LinkedIn or Indeed? Paste the description here to see how many of its skills are in your resume.</p>
                             </div>
                         </div>
 
@@ -675,7 +711,7 @@ const Placement = () => {
                                         disabled={isCalculatingCustom || !customJobDesc.trim()}
                                         className="w-full bg-amber-500 text-white font-bold px-6 py-4 rounded-xl hover:bg-amber-600 transition-colors disabled:opacity-50 shadow-md hover:shadow-lg flex justify-center items-center gap-2"
                                     >
-                                        {isCalculatingCustom ? 'Analyzing with AI...' : 'Scan & Calculate Match'}
+                                        {isCalculatingCustom ? 'Analyzing...' : 'Scan & Calculate Match'}
                                         <Bot size={20} />
                                     </button>
                                 </form>
@@ -683,32 +719,25 @@ const Placement = () => {
                             <div className="bg-gray-50 rounded-2xl p-6 border border-gray-100 flex flex-col items-center justify-center text-center">
                                 {customMatchResult ? (
                                     <div className="animate-in zoom-in-95 duration-300 w-full">
-                                        <h3 className="text-lg font-bold text-gray-900 mb-6">AI Match Analysis</h3>
-                                        
-                                        <div className="relative w-40 h-40 mx-auto mb-6 flex items-center justify-center">
-                                            <svg className="absolute inset-0 w-full h-full transform -rotate-90">
-                                                <circle cx="80" cy="80" r="70" className="text-gray-200 stroke-current" strokeWidth="12" fill="none" />
-                                                <circle cx="80" cy="80" r="70" className={`${customMatchResult.match_percentage > 70 ? 'text-green-500' : customMatchResult.match_percentage > 40 ? 'text-amber-500' : 'text-red-500'} stroke-current transition-all duration-1000 ease-out`} strokeWidth="12" fill="none" strokeDasharray={`${customMatchResult.match_percentage * 4.4} 440`} strokeLinecap="round" />
-                                            </svg>
-                                            <div className="text-4xl font-extrabold text-gray-900">{customMatchResult.match_percentage}%</div>
-                                        </div>
+                                        <h3 className="text-lg font-bold text-gray-900 mb-6">Skills Match</h3>
 
-                                        <div className="text-left w-full mt-8">
-                                            <p className="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2">
-                                                <CheckCircle size={16} className="text-red-500" /> Missing / Recommended Skills
-                                            </p>
-                                            {customMatchResult.missing_skills.length > 0 ? (
-                                                <div className="flex flex-wrap gap-2">
-                                                    {customMatchResult.missing_skills.map((skill, i) => (
-                                                        <span key={i} className="bg-red-50 text-red-600 text-xs font-bold px-2.5 py-1 rounded-md border border-red-100">
-                                                            {skill}
-                                                        </span>
-                                                    ))}
+                                        {customMatchResult.match_percentage === null ? (
+                                            <p className="text-sm text-gray-600">We couldn't find any skills we recognise in this job description, so there is no score. Try pasting the full requirements section.</p>
+                                        ) : (
+                                            <>
+                                                <div className="relative w-40 h-40 mx-auto mb-6 flex items-center justify-center">
+                                                    <svg className="absolute inset-0 w-full h-full transform -rotate-90">
+                                                        <circle cx="80" cy="80" r="70" className="text-gray-200 stroke-current" strokeWidth="12" fill="none" />
+                                                        <circle cx="80" cy="80" r="70" className={`${customMatchResult.match_percentage > 70 ? 'text-green-500' : customMatchResult.match_percentage > 40 ? 'text-amber-500' : 'text-red-500'} stroke-current transition-all duration-1000 ease-out`} strokeWidth="12" fill="none" strokeDasharray={`${customMatchResult.match_percentage * 4.4} 440`} strokeLinecap="round" />
+                                                    </svg>
+                                                    <div className="text-4xl font-extrabold text-gray-900">{customMatchResult.match_percentage}%</div>
                                                 </div>
-                                            ) : (
-                                                <p className="text-sm text-green-600 font-medium bg-green-50 p-3 rounded-xl border border-green-100">Your resume perfectly matches all required skills!</p>
-                                            )}
-                                        </div>
+                                                <p className="text-sm text-gray-600">{skillsSummary(customMatchResult)}</p>
+                                                <div className="text-left w-full mt-8">
+                                                    <SkillLists result={customMatchResult} />
+                                                </div>
+                                            </>
+                                        )}
                                     </div>
                                 ) : (
                                     <div className="text-gray-400 p-8">
@@ -791,8 +820,8 @@ const Placement = () => {
                                     </div>
                                 </div>
                                 <div className="pt-4 text-center">
-                                    <button type="submit" className="bg-purple-600 hover:bg-purple-700 text-white px-8 py-3.5 rounded-full font-medium transition-colors inline-flex items-center gap-2 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5">
-                                        Start Mock Interview <PlayCircle size={20} />
+                                    <button type="submit" disabled={isStartingInterview} className="bg-purple-600 hover:bg-purple-700 text-white px-8 py-3.5 rounded-full font-medium transition-colors inline-flex items-center gap-2 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed">
+                                        {isStartingInterview ? 'Starting...' : 'Start Mock Interview'} <PlayCircle size={20} />
                                     </button>
                                 </div>
                             </form>
@@ -805,13 +834,14 @@ const Placement = () => {
                                         Role: {activeSession.role_selected}
                                     </span>
                                     <span className="text-sm font-medium text-gray-500 bg-white px-4 py-1.5 rounded-full shadow-sm border border-gray-100">
-                                        Question {currentQuestionIndex + 1} of {activeSession.questions.length}
+                                        Question {currentQuestionIndex + 1} of {activeSession.total_questions}
                                     </span>
                                 </div>
                                 <button 
                                     onClick={() => {
                                         if (window.confirm("Are you sure you want to end the interview? Your progress will only be saved up to the last submitted question.")) {
                                             setActiveSession(null);
+                                            fetchInterviewHistory();
                                         }
                                     }}
                                     className="bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 px-4 py-1.5 rounded-full text-sm font-bold transition-colors flex items-center gap-2"

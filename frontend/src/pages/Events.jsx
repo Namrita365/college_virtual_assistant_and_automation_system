@@ -14,6 +14,7 @@ const Events = () => {
     const [eventDate, setEventDate] = useState('');
     const [eventTime, setEventTime] = useState('12:00');
     const [eventAmPm, setEventAmPm] = useState('PM');
+    const [registrationDeadline, setRegistrationDeadline] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     useEffect(() => {
@@ -39,14 +40,19 @@ const Events = () => {
             const combinedDateString = `${eventDate} ${eventTime} ${eventAmPm}`;
             const parsedDate = new Date(combinedDateString).toISOString();
 
-            await api.post('events/', { ...formData, date: parsedDate });
+            await api.post('events/', {
+                ...formData,
+                date: parsedDate,
+                registration_deadline: registrationDeadline ? new Date(registrationDeadline).toISOString() : null,
+            });
             setShowForm(false);
             setFormData({ title: '', description: '', location: '', google_form_link: '', target_department: 'All', target_year: 'All' });
             setEventDate('');
+            setRegistrationDeadline('');
             fetchEvents();
         } catch (err) {
             console.error(err);
-            alert("Failed to create event");
+            alert(err.response?.data?.registration_deadline?.[0] || "Failed to create event");
         } finally {
             setIsSubmitting(false);
         }
@@ -60,6 +66,7 @@ const Events = () => {
         } catch (err) {
             console.error(err);
             alert(err.response?.data?.detail || "Registration failed or already registered");
+            fetchEvents(); // Registration may have closed while the page was open
         }
     };
 
@@ -174,6 +181,16 @@ const Events = () => {
                             </div>
                         </div>
                         <div>
+                            <label htmlFor="registration-deadline" className="block text-sm font-medium text-gray-700 mb-1">Registration Deadline (Optional)</label>
+                            <input
+                                id="registration-deadline"
+                                type="datetime-local"
+                                value={registrationDeadline} onChange={(e) => setRegistrationDeadline(e.target.value)}
+                                className="w-full md:w-1/2 border-gray-300 rounded-xl shadow-sm focus:ring-indigo-500 focus:border-indigo-500 py-2.5 px-3 border"
+                            />
+                            <p className="text-xs text-gray-500 mt-1">If left blank, registration closes when the event starts.</p>
+                        </div>
+                        <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
                             <textarea
                                 required rows="3"
@@ -233,8 +250,15 @@ const Events = () => {
                                     <div className="flex flex-col gap-1 text-xs text-gray-500">
                                         <div className="flex items-center gap-1.5"><Users size={14} /> Org: {event.created_by_name}</div>
                                         <div className="flex items-center gap-1.5">🎯 Target: {event.target_department !== 'All' ? event.target_department : 'All Branches'} ({event.target_year !== 'All' ? `Year ${event.target_year}` : 'Any Year'})</div>
+                                        {event.registration_deadline && (
+                                            <div className="flex items-center gap-1.5"><Clock size={14} /> Register by: {new Date(event.registration_deadline).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+                                        )}
                                     </div>
-                                    {user.role === 'Student' && (
+                                    {event.registration_closed ? (
+                                        <span className="text-sm font-semibold text-gray-500 bg-gray-100 px-4 py-2 rounded-lg cursor-not-allowed">
+                                            Registration Closed
+                                        </span>
+                                    ) : user.role === 'Student' && (
                                         event.google_form_link ? (
                                             <a
                                                 href={event.google_form_link}

@@ -30,7 +30,9 @@ api.interceptors.response.use(
     (response) => response,
     async (error) => {
         const originalRequest = error.config;
-        if (error.response?.status === 401 && !originalRequest._retry) {
+        // A 401 from login means wrong credentials, not an expired session
+        const isLogin = originalRequest?.url === 'auth/login/';
+        if (error.response?.status === 401 && !isLogin && !originalRequest._retry) {
             originalRequest._retry = true;
             try {
                 const refresh_token = localStorage.getItem('refresh_token');

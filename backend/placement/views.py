@@ -1,4 +1,5 @@
 from rest_framework import generics, status, views
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -13,9 +14,11 @@ from .serializers import (
     InterviewSessionSerializer, InterviewSubmitSerializer, InterviewQuestionSerializer
 )
 from .services import (
-    extract_text_from_pdf, calculate_resume_match,
+    extract_text_from_pdf,
     generate_conversational_question, generate_first_question, evaluate_interview_answer
 )
+
+from .skills import calculate_resume_match, extract_skills
 
 # --- AI Interviewer Views ---
 class StartInterviewView(views.APIView):
@@ -43,7 +46,8 @@ class StartInterviewView(views.APIView):
         
         # Get resume for skills if any and not provided manually
         if not skills and hasattr(request.user, 'resume') and request.user.resume.extracted_text:
-            skills = request.user.resume.extracted_text[:250]
+            # Only skill names: the raw resume text starts with personal contact details
+            skills = ', '.join(extract_skills(request.user.resume.extracted_text))
             session.skills = skills # saving for future rounds
             session.save()
             
@@ -89,7 +93,7 @@ class SubmitInterviewAnswerView(views.APIView):
             session = question.session
             answered_questions_queryset = InterviewResponse.objects.filter(question__session=session).order_by('question__id')
             answered_count = answered_questions_queryset.count()
-            total_planned = 5
+            total_planned = session.TOTAL_QUESTIONS
             
             if answered_count >= total_planned:
                 all_scores = [r.score for r in answered_questions_queryset]
@@ -137,7 +141,10 @@ class InterviewHistoryView(generics.ListAPIView):
     permission_classes = (IsAuthenticated,)
 
     def get_queryset(self):
-        return InterviewSession.objects.filter(student=self.request.user).order_by('-created_at')
+        # Skip interviews that were started but never answered
+        return InterviewSession.objects.filter(
+            student=self.request.user, questions__response__isnull=False
+        ).distinct().order_by('-created_at')
 
 # --- Drives and Materials Views ---
 class PlacementDriveListCreateView(generics.ListCreateAPIView):
@@ -203,12 +210,7 @@ class MatchResumeView(views.APIView):
             return Response({"error": "Upload a resume first"}, status=status.HTTP_400_BAD_REQUEST)
 
         job_desc = f"{drive.role} {drive.description} {drive.eligibility}"
-        match_percentage, missing_skills = calculate_resume_match(resume.extracted_text, job_desc)
-
-        return Response({
-            "match_percentage": match_percentage,
-            "missing_skills": missing_skills
-        })
+        return Response(calculate_resume_match(resume.extracted_text, job_desc))
 
 class CustomMatchResumeView(generics.GenericAPIView):
     permission_classes = (IsAuthenticated,)
@@ -227,22 +229,19 @@ class CustomMatchResumeView(generics.GenericAPIView):
         except Resume.DoesNotExist:
             return Response({"error": "Please upload a resume in your profile first."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # AI Matching Logic
-        match_percentage, missing_skills = calculate_resume_match(
-            resume.extracted_text, 
-            job_description
-        )
-
-        return Response({
-            "match_percentage": match_percentage,
-            "missing_skills": missing_skills
-        })
+        return Response(calculate_resume_match(resume.extracted_text, job_description))
 
 class ApplyDriveView(generics.CreateAPIView):
     serializer_class = ApplicationCreateSerializer
     permission_classes = (IsAuthenticated,)
 
     def perform_create(self, serializer):
+        drive = serializer.validated_data['drive']
+        if drive.registration_closed:
+            raise ValidationError({"detail": "Registration for this drive is closed."})
+        if Application.objects.filter(student=self.request.user, drive=drive).exists():
+            raise ValidationError({"detail": "You have already applied to this drive."})
+
         try:
             resume = self.request.user.resume
         except Resume.DoesNotExist:

@@ -1,4 +1,5 @@
 from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from .models import Event, EventRegistration
@@ -44,9 +45,11 @@ class RegisterEventView(generics.CreateAPIView):
         event_id = self.kwargs.get('pk')
         event = get_object_or_404(Event, id=event_id)
         
+        if event.registration_closed:
+            raise ValidationError({"detail": "Registration for this event is closed."})
+
         # Check if already registered
         if EventRegistration.objects.filter(event=event, student=self.request.user).exists():
-           from rest_framework.exceptions import ValidationError
            raise ValidationError({"detail": "You are already registered for this event."})
            
         serializer.save(student=self.request.user, event=event)

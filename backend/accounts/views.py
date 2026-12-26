@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import generics, status, views
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -74,7 +75,7 @@ class AdminDashboardStatsView(views.APIView):
         total_students = User.objects.filter(role='Student').count()
         total_staff = User.objects.filter(role='Staff').count()
         active_complaints = Complaint.objects.exclude(status='Resolved').count()
-        upcoming_events = Event.objects.count() # In real app, filter by date > today
+        upcoming_events = Event.objects.filter(date__gte=timezone.now()).count()
         
         return Response({
             "total_students": total_students,

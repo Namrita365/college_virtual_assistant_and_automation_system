@@ -1,8 +1,11 @@
 from django.db import models
+from django.utils import timezone
 from accounts.models import User
 
 # --- AI Interviewer ---
 class InterviewSession(models.Model):
+    TOTAL_QUESTIONS = 5
+
     student = models.ForeignKey(User, on_delete=models.CASCADE, related_name='interviews')
     role_selected = models.CharField(max_length=255)
     experience_level = models.CharField(max_length=100, default='Fresher')
@@ -34,7 +37,15 @@ class PlacementDrive(models.Model):
     eligibility = models.TextField()
     description = models.TextField()
     drive_date = models.DateField()
+    registration_deadline = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def registration_closed(self):
+        if self.registration_deadline:
+            return timezone.now() >= self.registration_deadline
+        # Without an explicit deadline, registration stays open through the drive date.
+        return timezone.localdate() > self.drive_date
 
     def __str__(self):
         return f"{self.company_name} - {self.role}"

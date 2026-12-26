@@ -4,8 +4,6 @@ from django.conf import settings
 import openai
 import json
 import spacy
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 
 # Initialize OpenAI
 # Note: For production, ensure OPENAI_API_KEY is in .env
@@ -34,51 +32,6 @@ def extract_text_from_pdf(file_path):
     except Exception as e:
         print(f"Error reading PDF: {e}")
     return text.strip()
-
-# A robust curated dictionary of common and trending technical skills
-TECH_SKILLS_DB = {
-    "python", "java", "c++", "c", "javascript", "typescript", "ruby", "php", "swift", "kotlin", "go", "rust", 
-    "react", "angular", "vue", "django", "flask", "spring", "node.js", "express", "laravel", "ruby on rails", "fastapi",
-    "html", "css", "sass", "bootstrap", "tailwind", "rest api", "graphql", "grpc",
-    "sql", "mysql", "postgresql", "mongodb", "cassandra", "redis", "elasticsearch", "oracle", "nosql",
-    "aws", "azure", "gcp", "docker", "kubernetes", "jenkins", "gitlab", "github", "ci/cd", "terraform", "ansible",
-    "machine learning", "deep learning", "ai", "nlp", "computer vision", "tensorflow", "pytorch", "scikit-learn", "pandas", "numpy", "matplotlib",
-    "data analysis", "data engineering", "big data", "hadoop", "spark", "kafka", "tableau", "powerbi",
-    "agile", "scrum", "kanban", "jira", "confluence",
-    "linux", "unix", "bash", "shell scripting", "powershell",
-    "cybersecurity", "penetration testing", "encryption", "oauth", "jwt",
-    "ui/ux", "figma", "adobe xd", "sketch"
-}
-
-def extract_skills(text):
-    text_lower = text.lower()
-    found_skills = set()
-    for skill in TECH_SKILLS_DB:
-        # Simple substring check (can be enhanced with regex boundaries if needed)
-        if skill in text_lower:
-            found_skills.add(skill.title())
-    return list(found_skills)
-
-def calculate_resume_match(resume_text, job_description_text):
-    if not resume_text or not job_description_text:
-        return 0, []
-
-    documents = [resume_text, job_description_text]
-    vectorizer = TfidfVectorizer(stop_words='english')
-    try:
-        tfidf_matrix = vectorizer.fit_transform(documents)
-        cosine_sim = cosine_similarity(tfidf_matrix[0:1], tfidf_matrix[1:2])
-        match_percentage = round(cosine_sim[0][0] * 100, 2)
-    except ValueError:
-        match_percentage = 0
-
-    # Simplified missing skills (Job skills - Resume skills)
-    resume_skills = set(extract_skills(resume_text))
-    job_skills = set(extract_skills(job_description_text))
-    missing_skills = list(job_skills - resume_skills)
-
-    # Return top 5 missing
-    return match_percentage, missing_skills[:5]
 
 def generate_conversational_question(student_name, role, experience_level, skills, interview_mode, difficulty_level, questions_asked, answer_history, current_question_number, total_questions=5):
     prompt = f"""
@@ -138,13 +91,16 @@ Return only the question text, without labels, explanations, scoring, or feedbac
     except Exception as e:
         print(f"OpenAI Error: {e}")
         
+        # Keep the question short enough to read aloud
+        main_skills = ', '.join([s.strip() for s in (skills or '').split(',') if s.strip()][:5])
+
         # Mode-specific fallbacks
         fallback_questions = {
             "Technical": [
                 f"What are the core technologies you use as a {role}?",
                 f"Can you explain a complex technical concept related to {role}?",
                 f"How do you approach debugging a difficult issue in your code?",
-                f"What is your experience with {skills if skills else 'relevant tools'}?",
+                f"What is your experience with {main_skills or 'relevant tools'}?",
                 f"Describe a time you optimized the performance of a system or application."
             ],
             "HR": [
